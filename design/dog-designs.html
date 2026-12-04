@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyPup designs</title>
+<style>
+:root{--bg:#faf9f7;--card:#f0eee9;--text:#1f1e1c;--muted:#6b6963;--border:#d6d3cc;--sel:#e2dfd8;--bubble:#ffffff}
+@media (prefers-color-scheme: dark){:root{--bg:#1b1b1a;--card:#262624;--text:#efeeea;--muted:#a3a19b;--border:#3d3c39;--sel:#34332f;--bubble:#2f2f2c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;padding:24px 16px}
+main{max-width:760px;margin:0 auto}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 18px}
+.pb{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+button{font:inherit;font-size:13px;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on{background:var(--sel)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--card);border-radius:14px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.card svg{width:100%;max-width:340px;height:auto}
+.nm{font-weight:600}
+.ds{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<h1>StudyPup dog designs</h1>
+<p class="sub">Pick a mood to see each dog animate.</p>
+<div class="pb" id="poses"></div>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+// Each breed is a set of colours plus a few shape switches. The same
+// renderer draws every breed, so new breeds are cheap to add later.
+const BR = {
+  corgi: {
+    name: 'Corgi', desc: 'Short legs, big ears, fluffy bum',
+    base: '#E0883E', shade: '#B9692C', cream: '#FFF8EE',
+    legC: '#FFF3E2', legFar: '#E9D8C2',
+    ear: 'pointy', earScale: 1.3, earIn: '#F4B3A3',
+    tail: 'fluff', eye: '#22160f', blaze: 1, snout: 3,
+    legDrop: 20, long: 10, collar: '#3E7BD6', chestBig: 1, sploot: 1,
+  },
+  golden: {
+    name: 'Golden retriever', desc: 'Long snout, feathery ears and tail',
+    base: '#E0A95C', shade: '#BC873F', cream: '#F5DDB0',
+    legC: '#E0A95C', legFar: '#BC873F',
+    ear: 'floppy', earC: '#C98E43', earScale: 1.15,
+    tail: 'plume', eye: '#22160f', snout: 6,
+    legDrop: 0, long: 0, collar: '#D9443B', feather: 1,
+  },
+};
+const POSES = [['idle','Idle'],['walk','Walk'],['sit','Sit'],['study','Studying'],['eat','Eating'],['happy','Petted'],['sleep','Sleeping'],['sad','Hungry / sad']];
+let pose = 'idle';
+const DK = '#2B1D18';
+const f = n => (+n).toFixed(2);
+
+function leg(x, y, len, ang, c, paw) {
+  return `<g transform="rotate(${f(ang)} ${x + 7.5} ${y})"><rect x="${x}" y="${y}" width="15" height="${f(len)}" rx="7.5" fill="${c}"/><ellipse cx="${x + 9}" cy="${f(y + len - 3)}" rx="10" ry="5.5" fill="${paw}"/></g>`;
+}
+
+function tail(b, x, y, ang, ground) {
+  let s = `<g transform="rotate(${f(ang)} ${x} ${y})">`;
+  if (b.tail === 'fluff') {
+    s += `<ellipse cx="${x - 4}" cy="${y - 4}" rx="11" ry="10" fill="${b.base}"/><ellipse cx="${x - 6}" cy="${y - 1}" rx="6" ry="5" fill="${b.cream}" opacity=".7"/>`;
+  } else if (ground) {
+    s += `<path d="M${x},${y} Q${x - 26},${y + 10} ${x - 36},${y - 4}" stroke="${b.base}" stroke-width="12" fill="none" stroke-linecap="round"/>`;
+    if (b.feather) s += `<path d="M${x - 6},${y + 6} q-6,6 -10,1 q-5,6 -10,0 q-5,5 -9,-2" stroke="${b.shade}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>`;
+  } else {
+    s += `<path d="M${x},${y} Q${x - 26},${y - 6} ${x - 36},${y - 28}" stroke="${b.base}" stroke-width="13" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="M${x - 6},${y + 5} q-8,3 -10,-3 q-7,3 -10,-5 q-7,1 -9,-8 q-6,-1 -6,-9" stroke="${b.base}" stroke-width="6" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="M${x - 10},${y + 4} Q${x - 30},${y} ${x - 40},${y - 20}" stroke="${b.shade}" stroke-width="3" fill="none" stroke-linecap="round" opacity=".55"/>`;
+  }
+  return s + '</g>';
+}
+
+function head(b, hx, hy, rot, o) {
+  const er = o.droop ? (b.ear === 'pointy' ? -38 : 12) : (o.earFlap || 0);
+  const k = b.earScale || 1, sn = b.snout || 0;
+  const earT = (px, py) => `rotate(${f(er)} ${px} ${py}) translate(${px} ${py}) scale(${k}) translate(${-px} ${-py})`;
+  let s = `<g transform="translate(${f(hx)} ${f(hy)}) rotate(${f(rot)})">`;
+  if (b.ear === 'pointy') s += `<g transform="${earT(6, -14)}"><path d="M-2,-14 Q8,-48 20,-12 Z" fill="${b.shade}"/></g>`;
+  s += `<ellipse cx="0" cy="0" rx="27" ry="24" fill="${b.base}"/>`;
+  if (b.blaze) s += `<path d="M14,-24 Q9,-8 16,5 L29,3 Q23,-10 20,-24 Z" fill="${b.cream}"/><ellipse cx="6" cy="13" rx="15" ry="8" fill="${b.cream}"/>`;
+  s += `<ellipse cx="${24 + sn / 2}" cy="8" rx="${17 + sn / 2}" ry="${12 - sn / 6}" fill="${b.cream}"/>`;
+  const nx = 39 + sn;
+  s += `<ellipse cx="${nx}" cy="2" rx="6.5" ry="5" fill="${DK}"/><ellipse cx="${nx - 1.7}" cy="0.2" rx="2.2" ry="1.3" fill="#fff" opacity=".55"/>`;
+  if (o.mouth === 'open') s += `<path d="M${24 + sn / 2},13 Q${31 + sn / 2},27 ${nx},9 Z" fill="#4a1f1f"/><ellipse cx="${31 + sn / 2}" cy="20" rx="5" ry="4.2" fill="#EF7F8F"/>`;
+  else s += `<path d="M${nx - 1},8 Q${nx - 2},${15 + (o.ch || 0)} ${29 + sn / 2},${15 + (o.ch || 0)}" stroke="${DK}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  const ex = 10, ey = -4;
+  if (o.eyes === 'closed') s += `<path d="M${ex - 5},${ey} Q${ex},${ey + 4} ${ex + 5},${ey}" stroke="${DK}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+  else if (o.eyes === 'happy') s += `<path d="M${ex - 5},${ey + 2} Q${ex},${ey - 5} ${ex + 5},${ey + 2}" stroke="${DK}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+  else {
+    const dy = o.eyes === 'sad' ? 2 : 0;
+    s += `<ellipse cx="${ex}" cy="${ey + dy}" rx="4.6" ry="5.6" fill="${b.eye}"/><circle cx="${ex + 1.6}" cy="${ey + dy - 2.4}" r="1.7" fill="#fff"/>`;
+    if (o.eyes === 'sad') s += `<path d="M${ex - 6},${ey - 7} L${ex + 5},${ey - 11}" stroke="${DK}" stroke-width="2.2" stroke-linecap="round"/>`;
+  }
+  s += `<ellipse cx="13" cy="8" rx="5.5" ry="3" fill="#F28B9A" opacity=".45"/>`;
+  if (o.glasses) s += `<circle cx="${ex}" cy="${ey}" r="9.5" fill="#fff" fill-opacity=".15" stroke="#2a2a3a" stroke-width="2.2"/><path d="M${ex - 9.5},${ey - 1} L-18,-8" stroke="#2a2a3a" stroke-width="2.2"/>`;
+  if (b.ear === 'pointy') {
+    s += `<g transform="${earT(-8, -14)}"><path d="M-21,-8 Q-15,-52 5,-17 Z" fill="${b.base}"/><path d="M-15,-13 Q-12,-40 -1,-17 Z" fill="${b.earIn}"/></g>`;
+  } else {
+    s += `<g transform="${earT(-10, -16)}"><path d="M-17,-19 Q-2,-23 -1,-2 Q1,14 -4,22 q-2,6 -6,3 q-3,6 -7,1 q-5,4 -7,-3 Q-25,18 -23,4 Q-23,-14 -17,-19 Z" fill="${b.earC}"/></g>`;
+  }
+  return s + '</g>';
+}
+
+function collar(b, x, y, r) {
+  return `<g transform="translate(${f(x)} ${f(y)}) rotate(${r})"><rect x="-17" y="-4" width="34" height="8" rx="4" fill="${b.collar}"/><circle cx="2" cy="8" r="4.2" fill="#F4C542"/></g>`;
+}
+function heart(x, y, s, op) {
+  return `<path transform="translate(${f(x)} ${f(y)}) scale(${s})" opacity="${f(op)}" d="M0,4 C0,-2 -8,-2 -8,4 C-8,9 0,13 0,16 C0,13 8,9 8,4 C8,-2 0,-2 0,4Z" fill="#EF5B6B"/>`;
+}
+
+function stand(b, t, o) {
+  const D = b.legDrop, L = b.long, legLen = 46 - D;
+  const w = o.walk ? Math.sin(t * (D ? 13 : 9)) : 0, A = w * (D ? 26 : 20);
+  const bob = o.walk ? Math.abs(Math.cos(t * (D ? 13 : 9))) * 2.5 : Math.sin(t * 2) * 0.8;
+  let s = `<g transform="translate(0 ${D})">`;
+  s += tail(b, 52 - L, 90 + bob, o.wag, 0);
+  s += leg(62 - L, 100 + bob, legLen - bob, -A, b.legFar, b.legFar) + leg(116, 100 + bob, legLen - bob, A, b.legFar, b.legFar);
+  s += `<ellipse cx="${80 - L / 2}" cy="${f(98 + bob)}" rx="${31 + L / 2}" ry="22" fill="${b.base}"/><ellipse cx="112" cy="${f(99 + bob)}" rx="28" ry="25" fill="${b.base}"/>`;
+  s += `<ellipse cx="${b.chestBig ? 114 : 108}" cy="${f(113 + bob)}" rx="${b.chestBig ? 24 : 22}" ry="${b.chestBig ? 13 : 10}" fill="${b.cream}"/>`;
+  if (b.feather) s += `<path d="M96,${f(118 + bob)} q4,11 8,3 q4,11 8,3 q4,10 8,1 q3,8 6,-2" fill="${b.base}"/>`;
+  s += `<path d="M${58 - L},${f(104 + bob)} Q${72 - L},${f(84 + bob)} ${92 - L},${f(102 + bob)}" stroke="${b.shade}" stroke-width="2.5" fill="none" opacity=".5" stroke-linecap="round"/>`;
+  s += leg(72 - L, 100 + bob, legLen - bob, A, b.legC, b.cream) + leg(104, 100 + bob, legLen - bob, -A, b.legC, b.cream);
+  const nx = o.nx ?? 130, ny = (o.ny ?? 80) + bob, nr = o.nr ?? 30;
+  s += `<ellipse cx="${nx}" cy="${f(ny)}" rx="17" ry="24" transform="rotate(${nr} ${nx} ${f(ny)})" fill="${b.base}"/>`;
+  s += `<ellipse cx="${nx + 4}" cy="${f(ny + 8)}" rx="${b.chestBig ? 14 : 11}" ry="${b.chestBig ? 18 : 15}" transform="rotate(${nr} ${nx + 4} ${f(ny + 8)})" fill="${b.cream}"/>`;
+  s += collar(b, o.cx ?? 133, (o.cy ?? 90) + bob, o.cr ?? 30);
+  s += head(b, o.hx ?? 152, (o.hy ?? 60) + bob * 1.2, o.hr ?? 0, o);
+  return s + '</g>';
+}
+
+function sit(b, t, o) {
+  const br = Math.sin(t * 2) * 0.8, Ds = b.legDrop * 0.75, L = b.long;
+  let s = tail(b, 60 - L, 138, o.wag, 1);
+  s += `<ellipse cx="${84 - L / 2}" cy="${116 + Ds / 2}" rx="${30 + L / 2}" ry="${28 - Ds / 3}" fill="${b.base}"/>`;
+  s += `<g transform="translate(0 ${Ds})">`;
+  s += leg(118, 98, 48 - Ds, 0, b.legFar, b.legFar);
+  s += `<ellipse cx="108" cy="${f(98 + br)}" rx="22" ry="30" transform="rotate(-15 108 98)" fill="${b.base}"/>`;
+  s += `<ellipse cx="112" cy="104" rx="${b.chestBig ? 14 : 11}" ry="20" transform="rotate(-15 112 104)" fill="${b.cream}"/>`;
+  if (b.feather) s += `<path d="M100,122 q4,10 8,2 q4,10 8,2" fill="${b.base}"/>`;
+  s += `</g>`;
+  s += `<ellipse cx="${82 - L / 2}" cy="${126 + Ds / 3}" rx="${26 + L / 3}" ry="${20 - Ds / 4}" fill="${b.base}"/><path d="M${60 - L},${124 + Ds / 3} Q${76 - L / 2},${100 + Ds / 2} 102,${124 + Ds / 3}" stroke="${b.shade}" stroke-width="2.5" fill="none" opacity=".5" stroke-linecap="round"/>`;
+  s += `<ellipse cx="100" cy="144" rx="15" ry="5.5" fill="${b.cream}"/>`;
+  s += `<g transform="translate(0 ${Ds})">`;
+  s += leg(104, 98, 48 - Ds, 0, b.legC, b.cream);
+  s += `<ellipse cx="124" cy="${f(76 + br)}" rx="16" ry="23" transform="rotate(22 124 76)" fill="${b.base}"/><ellipse cx="128" cy="${f(84 + br)}" rx="${b.chestBig ? 13 : 10}" ry="${b.chestBig ? 17 : 14}" transform="rotate(22 128 84)" fill="${b.cream}"/>`;
+  s += collar(b, 127, 86 + br, 24);
+  s += head(b, 142, 52 + br, o.nod ? Math.sin(t * 1.6) * 4 : 0, o);
+  s += `</g>`;
+  if (o.book) s += `<g transform="translate(132 132)"><path d="M-24,-2 L0,3 L24,-2 L24,16 L0,21 L-24,16Z" fill="#4F78C2"/><path d="M-21,-4 L0,1 L0,17 L-21,12Z" fill="#fff"/><path d="M21,-4 L0,1 L0,17 L21,12Z" fill="#F1ECE0"/><path d="M-17,1 L-4,4 M-17,6 L-4,9 M4,4 L17,1 M4,9 L17,6" stroke="#B9B2A2" stroke-width="1.4"/></g>`;
+  return s;
+}
+
+function lie(b, t, o) {
+  const br = Math.sin(t * (o.eyes === 'closed' ? 1.6 : 2.2)) * 1.6;
+  let s = '';
+  if (b.sploot) {
+    s += tail(b, 46, 128, 0, 1);
+    s += `<rect x="8" y="136" width="50" height="11" rx="5.5" fill="${b.legC}"/><ellipse cx="12" cy="141.5" rx="7" ry="5.5" fill="${b.cream}"/>`;
+  } else {
+    s += tail(b, 52, 140, o.wag || 0, 1);
+  }
+  s += `<rect x="120" y="131" width="50" height="12" rx="6" fill="${b.legFar}"/>`;
+  s += `<ellipse cx="100" cy="${f(129 - br / 2)}" rx="50" ry="${f(18 + br)}" fill="${b.base}"/>`;
+  if (!b.sploot) s += `<ellipse cx="72" cy="128" rx="24" ry="17" fill="${b.base}"/><path d="M52,130 Q66,108 90,128" stroke="${b.shade}" stroke-width="2.5" fill="none" opacity=".5" stroke-linecap="round"/><ellipse cx="93" cy="145" rx="13" ry="4.5" fill="${b.cream}"/>`;
+  s += `<ellipse cx="138" cy="118" rx="20" ry="17" fill="${b.base}"/>`;
+  if (b.chestBig) s += `<ellipse cx="140" cy="128" rx="14" ry="9" fill="${b.cream}"/>`;
+  s += `<rect x="118" y="135" width="56" height="13" rx="6.5" fill="${b.legC}"/><ellipse cx="172" cy="142" rx="9" ry="6" fill="${b.cream}"/>`;
+  s += head(b, 156, 110, 8, o);
+  return s;
+}
+
+function render(b, t) {
+  const blink = (t % 3.2) < 0.13 ? 'closed' : 'open';
+  let s = `<ellipse cx="110" cy="149" rx="62" ry="4" fill="currentColor" opacity=".08"/>`;
+  if (pose === 'idle') s += stand(b, t, { wag: Math.sin(t * 3) * 10, eyes: blink });
+  if (pose === 'walk') s += stand(b, t, { walk: 1, wag: Math.sin(t * 9) * 12, eyes: blink });
+  if (pose === 'sit') s += sit(b, t, { wag: Math.sin(t * 4) * 8, eyes: blink });
+  if (pose === 'study') s += sit(b, t, { wag: 0, eyes: blink, glasses: 1, book: 1, nod: 1 });
+  if (pose === 'eat') {
+    const c = Math.abs(Math.sin(t * 7)), D = b.legDrop;
+    s += `<g transform="translate(-16 0)">` + stand(b, t, { wag: Math.sin(t * 10) * 14, eyes: 'closed', ch: c * 2, hx: 166, hy: 98 + c * 3 - D * 0.7, hr: 35 - D, nx: 140, ny: 88 - D * 0.4, nr: 60 - D, cx: 142, cy: 96 - D * 0.4, cr: 60 - D }) +
+      `<path d="M172,134 L212,134 L205,149 L179,149Z" fill="#D6453D"/><ellipse cx="192" cy="134" rx="20" ry="4.5" fill="#EF7A6C"/><circle cx="184" cy="132" r="2.4" fill="#8A5A32"/><circle cx="192" cy="131" r="2.4" fill="#7A4C2A"/><circle cx="200" cy="132" r="2.4" fill="#8A5A32"/></g>`;
+  }
+  if (pose === 'happy') {
+    const h = Math.abs(Math.sin(t * 5)) * 16;
+    s += `<g transform="translate(0 ${f(-h)})">` + stand(b, t, { wag: Math.sin(t * 16) * 18, eyes: 'happy', mouth: 'open', earFlap: -h / 2 }) + `</g>`;
+    const k = (t * 0.8) % 1, k2 = (t * 0.8 + 0.5) % 1;
+    s += heart(130, 40 - k * 30, 1, 1 - k) + heart(176, 52 - k2 * 30, 0.8, 1 - k2);
+  }
+  if (pose === 'sleep') {
+    s += lie(b, t, { eyes: 'closed' });
+    [0, 0.33, 0.66].forEach((d, i) => { const k = (t * 0.4 + d) % 1; s += `<text x="${f(180 + k * 16)}" y="${f(92 - k * 40)}" font-size="${11 + i * 3}" font-weight="600" fill="currentColor" opacity="${f((1 - k) * 0.6)}">z</text>`; });
+  }
+  if (pose === 'sad') {
+    s += lie(b, t, { eyes: 'sad', droop: 1 });
+    const k = (t * 0.6) % 1;
+    s += `<path transform="translate(168 ${f(112 + k * 24)})" d="M0,0 Q4,6 0,9 Q-4,6 0,0Z" fill="#5FB0FF" opacity="${f(1 - k)}"/>`;
+    s += `<g><circle cx="188" cy="86" r="3" fill="var(--bubble)" stroke="var(--border)"/><ellipse cx="182" cy="62" rx="22" ry="15" fill="var(--bubble)" stroke="var(--border)"/><path d="M170,62 L194,62" stroke="#D9B48A" stroke-width="5" stroke-linecap="round"/><circle cx="170" cy="59" r="3.5" fill="#D9B48A"/><circle cx="170" cy="65" r="3.5" fill="#D9B48A"/><circle cx="194" cy="59" r="3.5" fill="#D9B48A"/><circle cx="194" cy="65" r="3.5" fill="#D9B48A"/></g>`;
+  }
+  return s;
+}
+
+const pb = document.getElementById('poses'), grid = document.getElementById('grid'), svgs = [];
+POSES.forEach(([k, l]) => {
+  const bt = document.createElement('button');
+  bt.textContent = l; if (k === pose) bt.className = 'on';
+  bt.onclick = () => { pose = k; [...pb.children].forEach(c => c.className = ''); bt.className = 'on'; };
+  pb.appendChild(bt);
+});
+Object.values(BR).forEach(b => {
+  const c = document.createElement('div');
+  c.className = 'card';
+  c.innerHTML = `<svg viewBox="0 0 215 160" role="img" aria-label="${b.name}"></svg><div class="nm">${b.name}</div><div class="ds">${b.desc}</div>`;
+  grid.appendChild(c);
+  svgs.push([c.querySelector('svg'), b]);
+});
+const t0 = performance.now();
+(function loop(now) {
+  const t = ((now || t0) - t0) / 1000;
+  svgs.forEach(([sv, b]) => sv.innerHTML = render(b, t));
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

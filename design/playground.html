@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyPup playground</title>
+<style>
+:root{--bg:#faf9f7;--card:#f0eee9;--text:#1f1e1c;--muted:#6b6963;--border:#d6d3cc;--sel:#e2dfd8}
+@media (prefers-color-scheme: dark){:root{--bg:#1b1b1a;--card:#262624;--text:#efeeea;--muted:#a3a19b;--border:#3d3c39;--sel:#34332f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;padding:20px 16px}
+main{max-width:860px;margin:0 auto}
+h1{font-size:18px;font-weight:600;margin:0 0 2px}
+h2{font-size:15px;font-weight:600;margin:22px 0 8px}
+.sub{color:var(--muted);margin:0 0 14px}
+.stage{background:var(--card);border-radius:14px;padding:10px 0 0;overflow:hidden}
+canvas{display:block;image-rendering:pixelated;width:100%;height:auto}
+.status{display:flex;gap:18px;flex-wrap:wrap;padding:8px 14px 10px;color:var(--muted);font-size:13px}
+.status b{color:var(--text);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+button{font:inherit;font-size:13px;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:8px;padding:5px 11px;cursor:pointer}
+button.on{background:var(--sel)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.cell{background:var(--card);border-radius:10px;padding:6px;text-align:center;font-size:12px;color:var(--muted)}
+.cell canvas{width:100%;max-width:192px;margin:0 auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Cooper and Casper</h1>
+<p class="sub">They choose what to do on their own. Try the buttons to see how they react to your studying.</p>
+<div class="stage">
+  <canvas id="scene" width="852" height="144"></canvas>
+  <div class="status" id="status"></div>
+</div>
+<div class="row">
+  <button data-mode="study">Start studying</button>
+  <button data-mode="normal">Stop studying</button>
+  <button data-mode="fed">Finish a session (feed)</button>
+  <button data-mode="pet">Pet them</button>
+  <button data-mode="hungry">Skip studying all day</button>
+</div>
+<h2>Every pose</h2>
+<div class="row" id="breedBtns"></div>
+<div class="grid" id="grid"></div>
+</main>
+<script src="../web/pixel-dogs.js"></script>
+<script src="../web/scene.js"></script>
+<script>
+const scene = StudyPupScene.createScene(document.getElementById('scene'), {
+  scale: 3,
+  onTick: s => { document.getElementById('status').innerHTML = s.map(d => `<span><b>${d.name}</b> is ${d.text} · energy ${d.energy}</span>`).join(''); },
+});
+scene.start(120);
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => scene.setMode(b.dataset.mode));
+
+const E = StudyPupPixel, cells = [];
+let breed = 'corgi', f = 0;
+['corgi', 'golden'].forEach(k => {
+  const b = document.createElement('button'); b.textContent = E.BREEDS[k].name; if (k === breed) b.className = 'on';
+  b.onclick = () => { breed = k; [...b.parentNode.children].forEach(c => c.className = ''); b.className = 'on'; };
+  document.getElementById('breedBtns').appendChild(b);
+});
+E.POSES.forEach(p => {
+  const c = document.createElement('div'); c.className = 'cell';
+  const cv = document.createElement('canvas'); cv.width = E.W * 4; cv.height = E.H * 4;
+  c.appendChild(cv); c.appendChild(document.createTextNode(p));
+  document.getElementById('grid').appendChild(c); cells.push([cv, p]);
+});
+setInterval(() => {
+  f++;
+  cells.forEach(([cv, p]) => {
+    const ctx = cv.getContext('2d'), buf = E.render(breed, p, f);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    buf.forEach((c, i) => { if (c) { ctx.fillStyle = c; ctx.fillRect((i % E.W) * 4, Math.floor(i / E.W) * 4, 4, 4); } });
+  });
+}, 150);
+</script>
+</body>
+</html>

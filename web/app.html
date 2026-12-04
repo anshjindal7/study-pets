@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StudyPup</title>
+<style>
+html, body { margin: 0; background: transparent; overflow: hidden; }
+canvas { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script src="pixel-dogs.js"></script>
+<script src="scene.js"></script>
+<script>
+// Bridge between the native app (Swift) and the dog scene.
+let scene = null, ticks = 0, lastInit = null, lastNight = false;
+const cv = document.getElementById('c');
+const post = m => { try { webkit.messageHandlers.pup.postMessage(m); } catch (e) {} };
+
+function build(o) {
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(innerWidth * dpr);
+  cv.height = Math.round(innerHeight * dpr);
+  const S = Math.max(1, Math.round((o.scale || 2.5) * dpr));
+  if (scene) scene.stop();
+  scene = StudyPupScene.createScene(cv, {
+    scale: S, dpr, ground: false, names: o.names,
+    onTick: s => {
+      post({ rects: scene.hitRects() });
+      if (++ticks % 16 === 0) post({ status: s });
+    },
+  });
+  if (o.hunger != null) scene.setHunger(o.hunger, o.happiness);
+  if (o.mode) scene.setMode(o.mode);
+  if (lastNight) scene.setNight(true);
+  scene.start(120);
+}
+
+window.pup = {
+  init(o) { lastInit = o; build(o); },
+  setMode(m) { scene && scene.setMode(m); },
+  say(text, i, secs) { scene && scene.say(text, i, secs); },
+  setHunger(v, h) { scene && scene.setHunger(v, h); },
+  clickAt(x, y) {
+    const i = scene ? scene.dogAt(x, y) : -1;
+    if (i >= 0) { scene.pet(i); post({ petted: i }); }
+    return i;
+  },
+  // Click pets; press-and-drag carries a dog somewhere else.
+  press(x, y) { return scene ? scene.pointerDown(x, y) : -1; },
+  move(x, y) { scene && scene.pointerMove(x, y); },
+  release() {
+    const r = scene && scene.pointerUp();
+    if (r && r.pet != null) post({ petted: r.pet });
+    if (r && r.moved != null) post({ moved: r.moved });
+  },
+  setNight(on) { lastNight = !!on; scene && scene.setNight(lastNight); },
+  pause() { scene && scene.stop(); },
+  resume() { scene && scene.start(120); },
+};
+window.addEventListener('resize', () => { if (lastInit) build(Object.assign({}, lastInit, { mode: scene ? scene.mode : null })); });
+post({ ready: true });
+</script>
+</body>
+</html>

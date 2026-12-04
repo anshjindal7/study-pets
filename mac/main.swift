@@ -134,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     let bedHour = 22, wakeHour = 6                                // they sleep from 10 pm to 6 am
     var isNight: Bool { let h = Calendar.current.component(.hour, from: Date()); return h >= bedHour || h < wakeHour }
     var hotKeyRef: EventHotKeyRef?
+    var fullScreen = false                                        // another app is full screen: sit at the very bottom
 
     let foodDecayPerHour = 4.2                                     // full -> empty in ~a day
     var foodPerMinute: Double { 110.0 / Double(max(15, state.dailyGoalMinutes)) }  // meeting your goal fills them
@@ -159,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             return handled ? nil : e
         }
         registerHotKey()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.checkFullScreen() }
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.placePanel(); self.initScene() }
         }
@@ -206,7 +210,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         let screen = NSScreen.main ?? NSScreen.screens[0]
         let vf = screen.visibleFrame
         let height = CGFloat((36 + 18) * state.scale)               // dogs + room for speech bubbles
-        return NSRect(x: vf.minX, y: vf.minY, width: vf.width, height: height)
+        // Normally they stand on the Dock; when an app is full screen the Dock is gone, so they drop to the bottom edge.
+        let y = fullScreen ? screen.frame.minY : vf.minY
+        return NSRect(x: vf.minX, y: y, width: vf.width, height: height)
+    }
+
+    // True when another app's window covers the whole screen (a full-screen app, video or game).
+    // Reads only window sizes, which needs no Screen Recording permission.
+    func frontIsFullScreen() -> Bool {
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        // On MacBooks with a notch, full-screen apps sit below it, so they're shorter than the screen by the notch height.
+        let size = screen.frame.size, notch = screen.safeAreaInsets.top, me = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        return list.contains { w in
+            guard (w[kCGWindowLayer as String] as? Int) == 0, (w[kCGWindowOwnerPID as String] as? Int32) != me,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
+            return r.width >= size.width && r.height >= size.height - notch - 1
+        }
+    }
+
+    func checkFullScreen() {
+        let now = frontIsFullScreen()
+        guard now != fullScreen else { return }
+        fullScreen = now
+        panel.setFrame(panelFrame(), display: true, animate: true)
     }
 
     func makePanel() {
@@ -360,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func tick() {
         ticks += 1
+        checkFullScreen()
         if hidden, let until = hiddenUntil, Date() >= until { setHidden(false) }
         applyDecay()
         rollDayIfNeeded()
